@@ -69,11 +69,7 @@ const Lobby: React.FC = () => {
     }
     const roomId = generateRoomId();
     setIsLoading(true);
-    socket.emit(socketEvents.JOIN_ROOM, { 
-      roomId, 
-      playerName: playerName.trim(),
-      roomName: roomName.trim()
-    }, (response: { success: boolean; room?: Room; error?: string }) => {
+    socket.emit(socketEvents.JOIN_ROOM, { roomId, playerName: playerName.trim() }, (response: { success: boolean; room?: Room; error?: string }) => {
       setIsLoading(false);
       if (response.success && response.room) {
         navigate(`/room/${roomId}`);

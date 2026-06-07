@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Room as RoomType, Player, ChatMessage } from '../../types';
 import { getSocket, socketEvents } from '../../socket/socket';
@@ -13,119 +13,70 @@ const Room: React.FC = () => {
   const [timeLeft, setTimeLeft] = useState(0);
   const [gameResult, setGameResult] = useState<{ winnerId: string; finalScores: { playerId: string; score: number; name: string }[] } | null>(null);
   const [roundResult, setRoundResult] = useState<{ word: string; scores: { playerId: string; score: number }[] } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [playerName, setPlayerName] = useState<string>('');
-  const [showNameInput, setShowNameInput] = useState(false);
-  const [isJoining, setIsJoining] = useState(false);
-  const hasJoinedRef = useRef(false);
   const socket = getSocket();
-
-  const joinRoom = useCallback((name: string) => {
-    if (!roomId || !name.trim()) return;
-    
-    setIsJoining(true);
-    socket.emit(socketEvents.JOIN_ROOM, { 
-      roomId, 
-      playerName: name.trim() 
-    }, (response: { success: boolean; room?: RoomType; error?: string }) => {
-      setIsJoining(false);
-      if (response.success && response.room) {
-        setRoom(response.room);
-        setMessages(response.room.messages);
-        setTimeLeft(response.room.gameState.timeLeft);
-        setIsLoading(false);
-        setError(null);
-        setShowNameInput(false);
-        hasJoinedRef.current = true;
-      } else {
-        setError(response.error || '加入房间失败');
-        setIsLoading(false);
-      }
-    });
-  }, [roomId, socket]);
-
-  const handleRoomState = useCallback((state: { room: RoomType }) => {
-    setRoom(state.room);
-    setMessages(state.room.messages);
-    setTimeLeft(state.room.gameState.timeLeft);
-  }, []);
-
-  const handlePlayerJoined = useCallback((player: Player) => {
-    setRoom(prev => {
-      if (!prev) return prev;
-      return { ...prev, players: [...prev.players, player] };
-    });
-  }, []);
-
-  const handlePlayerLeft = useCallback((playerId: string) => {
-    setRoom(prev => {
-      if (!prev) return prev;
-      return { ...prev, players: prev.players.filter(p => p.id !== playerId) };
-    });
-  }, []);
-
-  const handleGameStarted = useCallback(() => {
-    setGameResult(null);
-    setRoundResult(null);
-  }, []);
-
-  const handleRoundStart = useCallback((data: { drawerId: string; word: string | null }) => {
-    setCurrentWord(data.word);
-    setRoundResult(null);
-  }, []);
-
-  const handleRoundEnd = useCallback((data: { word: string; scores: { playerId: string; score: number }[] }) => {
-    setRoundResult(data);
-    setCurrentWord(null);
-  }, []);
-
-  const handleGameEnd = useCallback((data: { winnerId: string; finalScores: { playerId: string; score: number; name: string }[] }) => {
-    setGameResult(data);
-    setCurrentWord(null);
-  }, []);
-
-  const handleTimerUpdate = useCallback((time: number) => {
-    setTimeLeft(time);
-  }, []);
-
-  const handleChatMessage = useCallback((message: ChatMessage) => {
-    setMessages(prev => [...prev, message]);
-  }, []);
-
-  const handleSocketError = useCallback((message: string) => {
-    alert(message);
-  }, []);
 
   useEffect(() => {
     if (!roomId) return;
 
-    const checkRoom = () => {
-      socket.emit(socketEvents.GET_ROOM_STATE, roomId, (roomState: RoomType | null) => {
-        if (roomState) {
-          const currentPlayer = roomState.players.find(p => p.id === socket.id);
-          if (currentPlayer) {
-            setRoom(roomState);
-            setMessages(roomState.messages);
-            setTimeLeft(roomState.gameState.timeLeft);
-            setIsLoading(false);
-            hasJoinedRef.current = true;
-          } else {
-            setShowNameInput(true);
-            setIsLoading(false);
-          }
-        } else {
-          setError('房间不存在或已过期');
-          setIsLoading(false);
-        }
+    const handleRoomState = (state: { room: RoomType }) => {
+      setRoom(state.room);
+      setMessages(state.room.messages);
+      setTimeLeft(state.room.gameState.timeLeft);
+    };
+
+    const handlePlayerJoined = (player: Player) => {
+      setRoom(prev => {
+        if (!prev) return prev;
+        return { ...prev, players: [...prev.players, player] };
       });
     };
 
-    if (socket.connected) {
-      checkRoom();
-    } else {
-      socket.on('connect', checkRoom);
-    }
+    const handlePlayerLeft = (playerId: string) => {
+      setRoom(prev => {
+        if (!prev) return prev;
+        return { ...prev, players: prev.players.filter(p => p.id !== playerId) };
+      });
+    };
+
+    const handleGameStarted = () => {
+      setGameResult(null);
+      setRoundResult(null);
+    };
+
+    const handleRoundStart = (data: { drawerId: string; word: string | null }) => {
+      setCurrentWord(data.word);
+      setRoundResult(null);
+    };
+
+    const handleRoundEnd = (data: { word: string; scores: { playerId: string; score: number }[] }) => {
+      setRoundResult(data);
+      setCurrentWord(null);
+    };
+
+    const handleGameEnd = (data: { winnerId: string; finalScores: { playerId: string; score: number; name: string }[] }) => {
+      setGameResult(data);
+      setCurrentWord(null);
+    };
+
+    const handleTimerUpdate = (time: number) => {
+      setTimeLeft(time);
+    };
+
+    const handleChatMessage = (message: ChatMessage) => {
+      setMessages(prev => [...prev, message]);
+    };
+
+    const handleError = (message: string) => {
+      alert(message);
+    };
+
+    socket.emit(socketEvents.GET_ROOM_STATE, roomId, (roomState: RoomType | null) => {
+      if (roomState) {
+        setRoom(roomState);
+        setMessages(roomState.messages);
+        setTimeLeft(roomState.gameState.timeLeft);
+      }
+    });
 
     socket.on(socketEvents.ROOM_STATE, handleRoomState);
     socket.on(socketEvents.PLAYER_JOINED, handlePlayerJoined);
@@ -136,18 +87,9 @@ const Room: React.FC = () => {
     socket.on(socketEvents.GAME_END, handleGameEnd);
     socket.on(socketEvents.TIMER_UPDATE, handleTimerUpdate);
     socket.on(socketEvents.CHAT_MESSAGE, handleChatMessage);
-    socket.on(socketEvents.ERROR, handleSocketError);
-
-    const timeout = setTimeout(() => {
-      if (isLoading) {
-        setError('连接超时，请检查网络或返回大厅重试');
-        setIsLoading(false);
-      }
-    }, 10000);
+    socket.on(socketEvents.ERROR, handleError);
 
     return () => {
-      clearTimeout(timeout);
-      socket.off('connect', checkRoom);
       socket.off(socketEvents.ROOM_STATE, handleRoomState);
       socket.off(socketEvents.PLAYER_JOINED, handlePlayerJoined);
       socket.off(socketEvents.PLAYER_LEFT, handlePlayerLeft);
@@ -157,9 +99,9 @@ const Room: React.FC = () => {
       socket.off(socketEvents.GAME_END, handleGameEnd);
       socket.off(socketEvents.TIMER_UPDATE, handleTimerUpdate);
       socket.off(socketEvents.CHAT_MESSAGE, handleChatMessage);
-      socket.off(socketEvents.ERROR, handleSocketError);
+      socket.off(socketEvents.ERROR, handleError);
     };
-  }, [roomId, socket, handleRoomState, handlePlayerJoined, handlePlayerLeft, handleGameStarted, handleRoundStart, handleRoundEnd, handleGameEnd, handleTimerUpdate, handleChatMessage, handleSocketError, isLoading]);
+  }, [roomId, socket]);
 
   const handleStartGame = () => {
     if (!roomId) return;
@@ -174,10 +116,7 @@ const Room: React.FC = () => {
 
   const handleLeaveRoom = () => {
     if (!roomId) return;
-    if (hasJoinedRef.current) {
-      socket.emit(socketEvents.LEAVE_ROOM, roomId);
-    }
-    hasJoinedRef.current = false;
+    socket.emit(socketEvents.LEAVE_ROOM, roomId);
     navigate('/');
   };
 
@@ -191,84 +130,11 @@ const Room: React.FC = () => {
     socket.emit(socketEvents.GUESS, { roomId, word: word.trim() });
   }, [roomId, socket]);
 
-  const handleNameSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (playerName.trim()) {
-      joinRoom(playerName.trim());
-    }
-  };
-
-  if (isLoading) {
+  if (!room) {
     return (
       <div className="loading-container">
         <div className="loading-spinner"></div>
         <p>加载中...</p>
-        <button className="btn btn-secondary" onClick={handleLeaveRoom} style={{ marginTop: '20px' }}>
-          返回大厅
-        </button>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="loading-container">
-        <div className="error-icon">❌</div>
-        <h2>{error}</h2>
-        <p>房间可能已过期或不存在</p>
-        <button className="btn btn-primary" onClick={handleLeaveRoom} style={{ marginTop: '20px' }}>
-          返回大厅
-        </button>
-      </div>
-    );
-  }
-
-  if (showNameInput) {
-    return (
-      <div className="loading-container">
-        <h2>🏠 加入房间</h2>
-        <p>房间号: {roomId}</p>
-        <form onSubmit={handleNameSubmit} style={{ marginTop: '20px', width: '100%', maxWidth: '300px' }}>
-          <input
-            type="text"
-            className="nickname-input"
-            placeholder="输入你的昵称..."
-            value={playerName}
-            onChange={(e) => setPlayerName(e.target.value)}
-            maxLength={20}
-            autoFocus
-            style={{ marginBottom: '20px' }}
-          />
-          <div style={{ display: 'flex', gap: '10px', justifyContent: 'center' }}>
-            <button 
-              type="submit" 
-              className="btn btn-primary" 
-              disabled={!playerName.trim() || isJoining}
-            >
-              {isJoining ? '加入中...' : '加入房间'}
-            </button>
-            <button 
-              type="button" 
-              className="btn btn-secondary" 
-              onClick={handleLeaveRoom}
-              disabled={isJoining}
-            >
-              返回大厅
-            </button>
-          </div>
-        </form>
-      </div>
-    );
-  }
-
-  if (!room) {
-    return (
-      <div className="loading-container">
-        <div className="error-icon">❌</div>
-        <h2>房间不存在</h2>
-        <button className="btn btn-primary" onClick={handleLeaveRoom} style={{ marginTop: '20px' }}>
-          返回大厅
-        </button>
       </div>
     );
   }
@@ -279,13 +145,12 @@ const Room: React.FC = () => {
   const isPlaying = room.gameState.status === 'playing';
   const isRoundEnd = room.gameState.status === 'roundEnd';
   const isGameEnd = room.gameState.status === 'gameEnd';
-  const isWaiting = room.gameState.status === 'waiting';
 
   return (
     <div className="room-container">
       <div className="room-header">
         <div className="room-info">
-          <h2>🏠 {room.name}</h2>
+          <h2>🏠 {room.id}</h2>
           <div className="game-status">
             {isPlaying && (
               <>
@@ -307,13 +172,13 @@ const Room: React.FC = () => {
             {isGameEnd && (
               <span className="game-end-text">🏆 游戏结束</span>
             )}
-            {isWaiting && (
-              <span className="waiting-text">等待游戏开始... ({room.players.length}/{room.minPlayers}人)</span>
+            {!isPlaying && !isRoundEnd && !isGameEnd && (
+              <span className="waiting-text">等待游戏开始...</span>
             )}
           </div>
         </div>
         <div className="room-actions">
-          {isWaiting && isHost && room.players.length >= room.minPlayers && (
+          {!isPlaying && !isRoundEnd && !isGameEnd && isHost && room.players.length >= room.minPlayers && (
             <button className="btn btn-start" onClick={handleStartGame}>
               🎮 开始游戏
             </button>
@@ -367,7 +232,6 @@ const Room: React.FC = () => {
         messages={messages}
         isDrawer={isDrawer}
         isPlaying={isPlaying}
-        isWaiting={isWaiting}
         currentPlayerId={socket.id}
         onSendMessage={handleSendMessage}
         onGuess={handleGuess}

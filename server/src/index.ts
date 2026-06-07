@@ -67,12 +67,12 @@ io.on('connection', (socket) => {
 
   socket.on('joinRoom', async (data, callback) => {
     try {
-      const { roomId, playerName, roomName } = data;
+      const { roomId, playerName } = data;
       const playerId = socket.id;
 
       let room = roomManager.getRoom(roomId);
       if (!room) {
-        room = roomManager.createRoom(playerId, playerName, roomName);
+        room = roomManager.createRoom(playerId, playerName);
         socket.join(roomId);
         callback({ success: true, room });
         return;

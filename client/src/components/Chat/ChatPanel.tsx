@@ -6,11 +6,9 @@ interface ChatPanelProps {
   onSendMessage: (content: string) => void;
   onGuess: (word: string) => void;
   isDrawer: boolean;
-  isWaiting: boolean;
-  isPlaying: boolean;
 }
 
-const ChatPanel: React.FC<ChatPanelProps> = ({ messages, onSendMessage, onGuess, isDrawer, isWaiting, isPlaying }) => {
+const ChatPanel: React.FC<ChatPanelProps> = ({ messages, onSendMessage, onGuess, isDrawer }) => {
   const [inputValue, setInputValue] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -26,10 +24,10 @@ const ChatPanel: React.FC<ChatPanelProps> = ({ messages, onSendMessage, onGuess,
     e.preventDefault();
     if (!inputValue.trim()) return;
 
-    if (isWaiting || isDrawer) {
-      onSendMessage(inputValue.trim());
-    } else if (isPlaying && !isDrawer) {
+    if (!isDrawer) {
       onGuess(inputValue.trim());
+    } else {
+      onSendMessage(inputValue.trim());
     }
 
     setInputValue('');
@@ -46,20 +44,10 @@ const ChatPanel: React.FC<ChatPanelProps> = ({ messages, onSendMessage, onGuess,
     return 'chat-message';
   };
 
-  const getPlaceholder = () => {
-    if (isWaiting) {
-      return '输入消息聊天...';
-    }
-    if (isDrawer) {
-      return '输入消息聊天...';
-    }
-    return '输入你的猜测...';
-  };
-
   return (
     <div className="chat-panel">
       <div className="chat-header">
-        <h3>💬 {isWaiting ? '聊天' : '聊天 / 猜词'}</h3>
+        <h3>💬 聊天 / 猜词</h3>
       </div>
       <div className="chat-messages">
         {messages.map((msg, index) => (
@@ -83,7 +71,7 @@ const ChatPanel: React.FC<ChatPanelProps> = ({ messages, onSendMessage, onGuess,
         <input
           type="text"
           className="chat-input"
-          placeholder={getPlaceholder()}
+          placeholder={isDrawer ? "输入消息..." : "输入你的猜测..."}
           value={inputValue}
           onChange={(e) => setInputValue(e.target.value)}
           maxLength={100}

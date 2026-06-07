@@ -63,6 +63,7 @@ export interface Room {
 export interface JoinRoomData {
   roomId: string;
   playerName: string;
+  roomName?: string;
 }
 
 export interface RoomState {

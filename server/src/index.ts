@@ -67,12 +67,12 @@ io.on('connection', (socket) => {
 
   socket.on('joinRoom', async (data, callback) => {
     try {
-      const { roomId, playerName } = data;
+      const { roomId, playerName, roomName } = data;
       const playerId = socket.id;
 
       let room = roomManager.getRoom(roomId);
       if (!room) {
-        room = roomManager.createRoom(playerId, playerName);
+        room = roomManager.createRoom(playerId, playerName, roomName);
         socket.join(roomId);
         callback({ success: true, room });
         return;
@@ -232,6 +232,7 @@ io.on('connection', (socket) => {
         socket.emit('chatMessage', message);
         socket.to(roomId).emit('chatMessage', {
           ...message,
+          isGuess: false,
           content: `${player.name}: ${word}`,
         });
       }

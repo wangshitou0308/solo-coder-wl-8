@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Room as RoomType, Player, ChatMessage } from '../../types';
 import { getSocket, socketEvents } from '../../socket/socket';
@@ -13,15 +13,26 @@ const Room: React.FC = () => {
   const [timeLeft, setTimeLeft] = useState(0);
   const [gameResult, setGameResult] = useState<{ winnerId: string; finalScores: { playerId: string; score: number; name: string }[] } | null>(null);
   const [roundResult, setRoundResult] = useState<{ word: string; scores: { playerId: string; score: number }[] } | null>(null);
+  const [roomNotFound, setRoomNotFound] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [showJoinForm, setShowJoinForm] = useState(false);
+  const [playerNameInput, setPlayerNameInput] = useState('');
+  const [isJoining, setIsJoining] = useState(false);
+  const loadTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const socket = getSocket();
 
   useEffect(() => {
     if (!roomId) return;
 
     const handleRoomState = (state: { room: RoomType }) => {
+      setIsLoading(false);
+      setRoomNotFound(false);
       setRoom(state.room);
       setMessages(state.room.messages);
       setTimeLeft(state.room.gameState.timeLeft);
+      if (loadTimeoutRef.current) {
+        clearTimeout(loadTimeoutRef.current);
+      }
     };
 
     const handlePlayerJoined = (player: Player) => {
@@ -34,7 +45,8 @@ const Room: React.FC = () => {
     const handlePlayerLeft = (playerId: string) => {
       setRoom(prev => {
         if (!prev) return prev;
-        return { ...prev, players: prev.players.filter(p => p.id !== playerId) };
+        const updatedPlayers = prev.players.filter(p => p.id !== playerId);
+        return { ...prev, players: updatedPlayers };
       });
     };
 
@@ -70,11 +82,38 @@ const Room: React.FC = () => {
       alert(message);
     };
 
+    loadTimeoutRef.current = setTimeout(() => {
+      setIsLoading(false);
+      setRoomNotFound(true);
+    }, 5000);
+
     socket.emit(socketEvents.GET_ROOM_STATE, roomId, (roomState: RoomType | null) => {
+      if (loadTimeoutRef.current) {
+        clearTimeout(loadTimeoutRef.current);
+      }
       if (roomState) {
-        setRoom(roomState);
-        setMessages(roomState.messages);
-        setTimeLeft(roomState.gameState.timeLeft);
+        const isPlayerInRoom = roomState.players.some(p => p.id === socket.id);
+        if (isPlayerInRoom) {
+          setIsLoading(false);
+          setRoom(roomState);
+          setMessages(roomState.messages);
+          setTimeLeft(roomState.gameState.timeLeft);
+        } else if (roomState.gameState.status === 'waiting') {
+          setIsLoading(false);
+          setRoom(roomState);
+          setShowJoinForm(true);
+          const savedName = sessionStorage.getItem('playerName');
+          if (savedName) {
+            setPlayerNameInput(savedName);
+          }
+        } else {
+          setIsLoading(false);
+          setRoom(roomState);
+          setRoomNotFound(true);
+        }
+      } else {
+        setIsLoading(false);
+        setRoomNotFound(true);
       }
     });
 
@@ -90,6 +129,9 @@ const Room: React.FC = () => {
     socket.on(socketEvents.ERROR, handleError);
 
     return () => {
+      if (loadTimeoutRef.current) {
+        clearTimeout(loadTimeoutRef.current);
+      }
       socket.off(socketEvents.ROOM_STATE, handleRoomState);
       socket.off(socketEvents.PLAYER_JOINED, handlePlayerJoined);
       socket.off(socketEvents.PLAYER_LEFT, handlePlayerLeft);
@@ -114,9 +156,32 @@ const Room: React.FC = () => {
     socket.emit(socketEvents.NEXT_ROUND, roomId);
   };
 
+  const handleJoinRoom = () => {
+    if (!roomId || !playerNameInput.trim()) {
+      alert('请输入昵称');
+      return;
+    }
+    setIsJoining(true);
+    sessionStorage.setItem('playerName', playerNameInput.trim());
+    socket.emit(socketEvents.JOIN_ROOM, { 
+      roomId, 
+      playerName: playerNameInput.trim() 
+    }, (response: { success: boolean; room?: RoomType; error?: string }) => {
+      setIsJoining(false);
+      if (response.success && response.room) {
+        setShowJoinForm(false);
+        setRoom(response.room);
+        setMessages(response.room.messages);
+      } else {
+        alert(response.error || '加入房间失败');
+      }
+    });
+  };
+
   const handleLeaveRoom = () => {
     if (!roomId) return;
     socket.emit(socketEvents.LEAVE_ROOM, roomId);
+    sessionStorage.removeItem('lastRoomId');
     navigate('/');
   };
 
@@ -130,11 +195,70 @@ const Room: React.FC = () => {
     socket.emit(socketEvents.GUESS, { roomId, word: word.trim() });
   }, [roomId, socket]);
 
-  if (!room) {
+  if (isLoading) {
     return (
       <div className="loading-container">
         <div className="loading-spinner"></div>
         <p>加载中...</p>
+      </div>
+    );
+  }
+
+  if (roomNotFound) {
+    return (
+      <div className="loading-container">
+        <div className="error-icon">❌</div>
+        <h2>房间不存在</h2>
+        <p>该房间可能已解散或链接有误</p>
+        <button className="btn btn-primary" onClick={() => navigate('/')}>
+          🏠 返回大厅
+        </button>
+      </div>
+    );
+  }
+
+  if (showJoinForm && room) {
+    return (
+      <div className="loading-container">
+        <div className="join-room-card">
+          <h2>🏠 {room.name}</h2>
+          <p className="room-id-display">房间号: {room.id}</p>
+          <p className="join-hint">输入昵称加入房间</p>
+          <input
+            type="text"
+            className="nickname-input"
+            placeholder="输入你的昵称..."
+            value={playerNameInput}
+            onChange={(e) => setPlayerNameInput(e.target.value)}
+            maxLength={20}
+            disabled={isJoining}
+          />
+          <div className="join-actions">
+            <button 
+              className="btn btn-primary" 
+              onClick={handleJoinRoom}
+              disabled={isJoining || !playerNameInput.trim()}
+            >
+              {isJoining ? '加入中...' : '🚪 加入房间'}
+            </button>
+            <button className="btn btn-cancel" onClick={() => navigate('/')}>
+              返回大厅
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!room) {
+    return (
+      <div className="loading-container">
+        <div className="error-icon">❌</div>
+        <h2>房间不存在</h2>
+        <p>该房间可能已解散或链接有误</p>
+        <button className="btn btn-primary" onClick={() => navigate('/')}>
+          🏠 返回大厅
+        </button>
       </div>
     );
   }
@@ -145,12 +269,14 @@ const Room: React.FC = () => {
   const isPlaying = room.gameState.status === 'playing';
   const isRoundEnd = room.gameState.status === 'roundEnd';
   const isGameEnd = room.gameState.status === 'gameEnd';
+  const isWaiting = room.gameState.status === 'waiting';
 
   return (
     <div className="room-container">
       <div className="room-header">
         <div className="room-info">
-          <h2>🏠 {room.id}</h2>
+          <h2>🏠 {room.name}</h2>
+          <p className="room-id">房间号: {room.id}</p>
           <div className="game-status">
             {isPlaying && (
               <>
@@ -172,13 +298,13 @@ const Room: React.FC = () => {
             {isGameEnd && (
               <span className="game-end-text">🏆 游戏结束</span>
             )}
-            {!isPlaying && !isRoundEnd && !isGameEnd && (
-              <span className="waiting-text">等待游戏开始...</span>
+            {isWaiting && (
+              <span className="waiting-text">等待游戏开始... ({room.players.length}/{room.minPlayers}人)</span>
             )}
           </div>
         </div>
         <div className="room-actions">
-          {!isPlaying && !isRoundEnd && !isGameEnd && isHost && room.players.length >= room.minPlayers && (
+          {isWaiting && isHost && room.players.length >= room.minPlayers && (
             <button className="btn btn-start" onClick={handleStartGame}>
               🎮 开始游戏
             </button>
@@ -232,6 +358,7 @@ const Room: React.FC = () => {
         messages={messages}
         isDrawer={isDrawer}
         isPlaying={isPlaying}
+        isWaiting={isWaiting}
         currentPlayerId={socket.id}
         onSendMessage={handleSendMessage}
         onGuess={handleGuess}

@@ -10,6 +10,7 @@ interface GameBoardProps {
   messages: ChatMessage[];
   isDrawer: boolean;
   isPlaying: boolean;
+  isWaiting: boolean;
   currentPlayerId?: string;
   onSendMessage: (content: string) => void;
   onGuess: (word: string) => void;
@@ -21,6 +22,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
   messages,
   isDrawer,
   isPlaying,
+  isWaiting,
   currentPlayerId,
   onSendMessage,
   onGuess,
@@ -40,6 +42,8 @@ const GameBoard: React.FC<GameBoardProps> = ({
             onSendMessage={onSendMessage}
             onGuess={onGuess}
             isDrawer={isDrawer}
+            isPlaying={isPlaying}
+            isWaiting={isWaiting}
           />
         </div>
       </div>

@@ -24,7 +24,7 @@ class RoomManager {
     };
   }
 
-  createRoom(hostId: string, hostName: string): Room {
+  createRoom(hostId: string, hostName: string, roomName?: string): Room {
     let roomId: string;
     do {
       roomId = this.generateRoomId();
@@ -40,7 +40,7 @@ class RoomManager {
 
     const room: Room = {
       id: roomId,
-      name: `房间 ${roomId}`,
+      name: roomName || `房间 ${roomId}`,
       players: [host],
       maxPlayers: 8,
       minPlayers: 4,

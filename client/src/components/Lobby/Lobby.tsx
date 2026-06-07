@@ -16,7 +16,9 @@ interface RoomListItem {
 
 const Lobby: React.FC = () => {
   const [rooms, setRooms] = useState<RoomListItem[]>([]);
-  const [playerName, setPlayerName] = useState('');
+  const [playerName, setPlayerName] = useState(() => {
+    return sessionStorage.getItem('playerName') || '';
+  });
   const [roomName, setRoomName] = useState('');
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -47,10 +49,12 @@ const Lobby: React.FC = () => {
       alert('请先输入昵称');
       return;
     }
+    sessionStorage.setItem('playerName', playerName.trim());
     setIsLoading(true);
     socket.emit(socketEvents.JOIN_ROOM, { roomId, playerName: playerName.trim() }, (response: { success: boolean; room?: Room; error?: string }) => {
       setIsLoading(false);
       if (response.success && response.room) {
+        sessionStorage.setItem('lastRoomId', roomId);
         navigate(`/room/${roomId}`);
       } else {
         alert(response.error || '加入房间失败');
@@ -67,11 +71,17 @@ const Lobby: React.FC = () => {
       alert('请输入房间名称');
       return;
     }
+    sessionStorage.setItem('playerName', playerName.trim());
     const roomId = generateRoomId();
     setIsLoading(true);
-    socket.emit(socketEvents.JOIN_ROOM, { roomId, playerName: playerName.trim() }, (response: { success: boolean; room?: Room; error?: string }) => {
+    socket.emit(socketEvents.JOIN_ROOM, { 
+      roomId, 
+      playerName: playerName.trim(),
+      roomName: roomName.trim()
+    }, (response: { success: boolean; room?: Room; error?: string }) => {
       setIsLoading(false);
       if (response.success && response.room) {
+        sessionStorage.setItem('lastRoomId', roomId);
         navigate(`/room/${roomId}`);
       } else {
         alert(response.error || '创建房间失败');

@@ -1,0 +1,54 @@
+version: '3.8'
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: sketch-guess-redis
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes
+    volumes:
+      - redis-data:/data
+    networks:
+      - sketch-guess-network
+
+  server:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    container_name: sketch-guess-server
+    ports:
+      - "3001:3001"
+    environment:
+      - NODE_ENV=production
+      - PORT=3001
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - CLIENT_URL=http://localhost:3000
+    depends_on:
+      - redis
+    networks:
+      - sketch-guess-network
+    restart: unless-stopped
+
+  client:
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+    container_name: sketch-guess-client
+    ports:
+      - "3000:80"
+    environment:
+      - REACT_APP_API_URL=http://localhost:3001
+    depends_on:
+      - server
+    networks:
+      - sketch-guess-network
+    restart: unless-stopped
+
+volumes:
+  redis-data:
+
+networks:
+  sketch-guess-network:
+    driver: bridge
